@@ -373,6 +373,13 @@
       actions.push('<button type="button" class="btn btn-sm btn-primary" data-action="approve" data-id="' + esc(p.id) + '">אישור</button>');
     } else if (p.status === 'approved') {
       actions.push('<button type="button" class="btn btn-sm btn-danger" data-action="reject" data-id="' + esc(p.id) + '">הסרה מהאתר</button>');
+      if (Object.prototype.hasOwnProperty.call(p, 'channel_status')) {
+        if (p.channel_status === 'approved' && p.channel_enabled) {
+          actions.push('<button type="button" class="btn btn-sm" data-action="channel-pause" data-id="' + esc(p.id) + '">השהה בערוץ</button>');
+        } else {
+          actions.push('<button type="button" class="btn btn-sm btn-primary" data-action="channel-approve" data-id="' + esc(p.id) + '">אישור לבאנר</button>');
+        }
+      }
     } else {
       actions.push('<button type="button" class="btn btn-sm" data-action="delete" data-id="' + esc(p.id) + '">מחיקה</button>');
       actions.push('<button type="button" class="btn btn-sm btn-primary" data-action="approve" data-id="' + esc(p.id) + '">אישור</button>');
@@ -721,12 +728,17 @@
   async function setStatus(id, status) {
     var product = findProduct(id);
     if (!product) return;
+    var productValues = { status: status, reviewed_at: new Date().toISOString() };
+    if (status !== 'approved' && Object.prototype.hasOwnProperty.call(product, 'channel_status')) {
+      productValues.channel_enabled = false;
+      productValues.channel_status = 'paused';
+    }
 
     if (!state.demo) {
       try {
         assertUpdated(
           await sb.from('shop_products')
-            .update({ status: status, reviewed_at: new Date().toISOString() })
+            .update(productValues)
             .eq('id', Number(id))
             .select('id')
         );
@@ -737,12 +749,44 @@
     }
 
     logApproval(product, status === 'approved' ? 'approve' : 'reject');
-    product.status = status;
-    product.reviewed_at = new Date().toISOString();
+    Object.assign(product, productValues);
     render();
     toast(status === 'approved'
       ? 'המוצר אושר. דף המוצר ייווצר בריצת הבנייה הבאה.'
       : 'המוצר הוסר מהאתר');
+  }
+
+  async function setChannelStatus(id, enabled) {
+    var product = findProduct(id);
+    if (!product || product.status !== 'approved') return;
+    if (!Object.prototype.hasOwnProperty.call(product, 'channel_status')) {
+      toast('יש להריץ קודם את haluach-banner-migration.sql.');
+      return;
+    }
+
+    var now = new Date().toISOString();
+    var values = enabled
+      ? { channel_enabled: true, channel_status: 'approved', channel_approved_at: now }
+      : { channel_enabled: false, channel_status: 'paused' };
+
+    if (!state.demo) {
+      try {
+        assertUpdated(
+          await sb.from('shop_products')
+            .update(values)
+            .eq('id', Number(id))
+            .select('id')
+        );
+      } catch (err) {
+        toast('עדכון הבאנר נכשל. יש להריץ את המיגרציה ולנסות שוב.');
+        return;
+      }
+    }
+
+    Object.assign(product, values);
+    logApproval(product, enabled ? 'channel_approve' : 'channel_pause');
+    render();
+    toast(enabled ? 'המוצר אושר לבאנר. הקישור ייווצר בסנכרון הקרוב.' : 'המוצר הושהה בבאנר.');
   }
 
   async function approveAllPending() {
@@ -1075,6 +1119,8 @@
       var id = btn.getAttribute('data-id');
       if (action === 'approve') setStatus(id, 'approved');
       else if (action === 'reject') setStatus(id, 'rejected');
+      else if (action === 'channel-approve') setChannelStatus(id, true);
+      else if (action === 'channel-pause') setChannelStatus(id, false);
       else if (action === 'edit') openEdit(id);
       else if (action === 'delete') removeProduct(id);
     });

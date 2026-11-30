@@ -49,7 +49,18 @@ ALTER TABLE public.shop_products
   ADD COLUMN IF NOT EXISTS sub_id TEXT NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS price_updated_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS missing_count INT NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS images JSONB NOT NULL DEFAULT '[]'::jsonb;
+  ADD COLUMN IF NOT EXISTS images JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS channel_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS channel_status TEXT NOT NULL DEFAULT 'none',
+  ADD COLUMN IF NOT EXISTS channel_affiliate_url TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS channel_sub_id TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS channel_approved_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS channel_published_at TIMESTAMPTZ;
+
+ALTER TABLE public.shop_products DROP CONSTRAINT IF EXISTS shop_products_channel_status_check;
+ALTER TABLE public.shop_products
+  ADD CONSTRAINT shop_products_channel_status_check
+  CHECK (channel_status IN ('none', 'pending', 'approved', 'rejected', 'paused'));
 
 -- גלריית תמונות לכל מוצר: [{ "url": "...", "approved": true/false }]
 -- המוצר נשמר גם ב-image_url (התמונה הראשית) כדי לא לשבור קוד קיים.
@@ -67,6 +78,8 @@ ALTER TABLE public.shop_products
 CREATE INDEX IF NOT EXISTS idx_shop_products_status ON public.shop_products (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_shop_products_category ON public.shop_products (category);
 CREATE INDEX IF NOT EXISTS idx_shop_products_score ON public.shop_products (status, score DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_products_channel
+  ON public.shop_products (channel_status, channel_enabled, channel_approved_at DESC);
 
 ALTER TABLE public.shop_products ENABLE ROW LEVEL SECURITY;
 
@@ -249,9 +262,20 @@ CREATE TABLE IF NOT EXISTS public.shop_approvals (
   actor_email TEXT NOT NULL,
   product_id BIGINT,
   product_title TEXT NOT NULL DEFAULT '',
-  action TEXT NOT NULL CHECK (action IN ('approve', 'reject', 'delete', 'edit', 'approve_all')),
+  action TEXT NOT NULL CHECK (action IN (
+    'approve', 'reject', 'delete', 'edit', 'approve_all',
+    'channel_approve', 'channel_reject', 'channel_pause', 'channel_resume'
+  )),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.shop_approvals DROP CONSTRAINT IF EXISTS shop_approvals_action_check;
+ALTER TABLE public.shop_approvals
+  ADD CONSTRAINT shop_approvals_action_check
+  CHECK (action IN (
+    'approve', 'reject', 'delete', 'edit', 'approve_all',
+    'channel_approve', 'channel_reject', 'channel_pause', 'channel_resume'
+  ));
 
 CREATE INDEX IF NOT EXISTS idx_shop_approvals_created ON public.shop_approvals (created_at DESC);
 
@@ -288,6 +312,18 @@ GRANT SELECT, INSERT, UPDATE ON public.shop_preferences TO authenticated, servic
 GRANT SELECT, INSERT ON public.shop_clicks TO anon, authenticated, service_role;
 GRANT SELECT, INSERT ON public.shop_searches TO anon, authenticated, service_role;
 GRANT SELECT, INSERT ON public.shop_approvals TO authenticated, service_role;
+
+CREATE OR REPLACE VIEW public.shop_haluach_banner AS
+SELECT id, title, description, image_url, price, original_price,
+       discount_percent, channel_affiliate_url, channel_sub_id,
+       channel_approved_at
+FROM public.shop_products
+WHERE status = 'approved'
+  AND channel_status = 'approved'
+  AND channel_enabled = TRUE
+  AND COALESCE(channel_affiliate_url, '') <> '';
+
+GRANT SELECT ON public.shop_haluach_banner TO anon, authenticated, service_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO anon, authenticated, service_role;
 
