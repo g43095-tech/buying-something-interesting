@@ -956,6 +956,61 @@
 
   /* ---------- הוספת מוצר ידנית ---------- */
 
+  function closeImport() {
+    $('importModal').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  async function submitImport(event) {
+    event.preventDefault();
+    var msg = $('importMsg');
+    var button = $('importSaveBtn');
+    var url = $('importUrl').value.trim();
+    if (!url) return;
+    if (!sb || state.demo) {
+      msg.textContent = 'נדרש חיבור לחשבון הניהול כדי לייבא מוצר.';
+      msg.className = 'form-msg error';
+      return;
+    }
+    button.disabled = true;
+    msg.className = 'form-msg';
+    msg.textContent = 'מושך פרטי מוצר ומכין טקסט בעברית…';
+    try {
+      var session = await sb.auth.getSession();
+      var token = session.data && session.data.session && session.data.session.access_token;
+      if (!token) throw new Error('unauthorized');
+      var res = await fetch(CFG.SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/import-aliexpress-link', {
+        method: 'POST', signal: AbortSignal.timeout(60000),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: CFG.SUPABASE_ANON_KEY },
+        body: JSON.stringify({ url: url })
+      });
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'import_failed');
+      await loadProducts();
+      state.tab = 'pending';
+      state.query = '';
+      $('adminSearch').value = '';
+      closeImport();
+      render();
+      toast('הכרטיס מוכן וממתין לאישור שלך.');
+    } catch (error) {
+      var messages = {
+        invalid_product_url: 'יש להדביק קישור מלא לעמוד מוצר באליאקספרס (item/מספר.html).',
+        already_exists: 'המוצר הזה כבר נמצא במערכת.',
+        product_unavailable: 'אליאקספרס לא החזיר פרטים למוצר הזה.',
+        product_unsuitable: 'המוצר הזה אינו מתאים למדיניות המוצרים של המדף.',
+        quality_threshold: 'המוצר לא עומד בספי האיכות של המדף: 100 הזמנות, דירוג 92%, עמלה 4% ומחיר עד 400 ₪.',
+        gemini_failed: 'לא הצלחתי להכין טקסט בעברית כרגע. נסו שוב בעוד מעט.',
+        missing_gemini_key: 'מפתח Gemini חסר בהגדרות השרת.',
+        missing_aliexpress_keys: 'מפתחות אליאקספרס חסרים בהגדרות השרת.'
+      };
+      msg.textContent = messages[error.message] || 'הייבוא לא הושלם. בדקו שהפונקציה מופעלת ונסו שוב.';
+      msg.className = 'form-msg error';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function openAdd() {
     $('addName').value = '';
     $('addDesc').value = '';
@@ -1151,11 +1206,20 @@
     $('aiRewriteBtn').addEventListener('click', rewriteWithAi);
     $('addProductBtn').addEventListener('click', openAdd);
     $('addForm').addEventListener('submit', submitAdd);
+    $('importProductBtn').addEventListener('click', function () {
+      $('importUrl').value = '';
+      $('importMsg').textContent = '';
+      $('importModal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      $('importUrl').focus();
+    });
+    $('importForm').addEventListener('submit', submitImport);
 
     document.querySelectorAll('[data-close]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var overlay = btn.closest('.overlay');
-        if (overlay && overlay.id === 'addModal') closeAdd();
+        if (overlay && overlay.id === 'importModal') closeImport();
+        else if (overlay && overlay.id === 'addModal') closeAdd();
         else closeEdit();
       });
     });
@@ -1167,11 +1231,15 @@
     $('addModal').addEventListener('click', function (event) {
       if (event.target === $('addModal')) closeAdd();
     });
+    $('importModal').addEventListener('click', function (event) {
+      if (event.target === $('importModal')) closeImport();
+    });
 
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         closeEdit();
         closeAdd();
+        closeImport();
         document.body.classList.remove('sidebar-open');
       }
     });

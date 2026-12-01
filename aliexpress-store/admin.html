@@ -104,6 +104,7 @@
           <p class="page-sub hidden" id="demoNote"></p>
         </div>
         <div class="page-tools">
+          <button type="button" class="btn btn-primary" id="importProductBtn">הוספה מקישור אליאקספרס</button>
           <button type="button" class="btn btn-primary" id="addProductBtn">הוספת מוצר ידנית</button>
           <button type="button" class="btn" id="approveAllBtn">אישור כל הממתינים</button>
         </div>
@@ -183,6 +184,29 @@
     </div>
   </div>
 
+    <div class="overlay hidden" id="importModal">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+        <div class="modal-head">
+          <h2 id="importTitle">הוספת מוצר מקישור אליאקספרס</h2>
+          <button type="button" class="modal-close" data-close="importModal" aria-label="סגירה">×</button>
+        </div>
+        <div class="account-body">
+          <form id="importForm">
+            <div class="field">
+              <label for="importUrl">קישור רגיל לעמוד המוצר</label>
+              <input type="url" id="importUrl" placeholder="https://www.aliexpress.com/item/…html" required />
+              <p class="form-note">המערכת תמשוך פרטים ותמונות, תכין קישור שותפים וטקסט בעברית, ותוסיף את המוצר לממתינים לאישור.</p>
+            </div>
+            <p class="form-msg" id="importMsg" role="status"></p>
+            <div class="account-actions">
+              <button type="submit" class="btn btn-primary" id="importSaveBtn">הכן כרטיס מוצר</button>
+              <button type="button" class="btn" data-close="importModal">ביטול</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
     <!-- הוספת מוצר ידנית -->
     <div class="overlay hidden" id="addModal">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addTitle">
@@ -232,6 +256,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
   <script src="config.js?v=20261126a" defer></script>
-  <script src="assets/admin.js?v=20261126a" defer></script>
+  <script src="assets/admin.js?v=20261201-import" defer></script>
 </body>
 </html>
