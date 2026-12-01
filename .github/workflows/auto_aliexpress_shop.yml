@@ -63,7 +63,7 @@ jobs:
           SHOP_MIN_SALES: '100'
           SHOP_MIN_RATING_PCT: '92'
           SHOP_MIN_COMMISSION_PCT: '4'
-          SHOP_MIN_PRICE: '15'
+          SHOP_MIN_PRICE: '0'
           SHOP_MAX_PRICE: '400'
         run: node scripts/fetch_aliexpress_shop.mjs
 
